@@ -1,0 +1,235 @@
+phases:
+  # ── audit-site workflow phases ──────────────────────────────────────────────
+
+  discover-pages:
+    mode: agent
+    agent: crawler
+    directive: |
+      Read config/site-config.yaml to get the target site URL, max_pages, max_depth,
+      exclude_patterns, and crawl settings.
+
+      Use Playwright MCP to:
+      1. Navigate to the target site's base URL
+      2. Accept/dismiss any cookie consent banners so they don't block navigation
+      3. Collect all internal links on the current page
+      4. Follow links breadth-first up to max_depth, stopping at max_pages total
+      5. For each discovered page: record url, title, HTTP status, depth, parent URL
+      6. Take a screenshot of the homepage (depth=0) and save as data/screenshots/homepage.png
+      7. Skip URLs matching any exclude_patterns (regex patterns in config)
+      8. Normalize URLs: strip trailing slashes, remove common tracking params (?utm_*, ?ref=*)
+
+      Write the complete sitemap to data/crawl/page-list.json as:
+      [{"url": "https://...", "title": "Page Title", "depth": 0, "status": 200, "parent": null}]
+
+      Also write data/crawl/crawl-summary.json with:
+      {"total_pages": N, "max_depth_reached": N, "skipped_urls": [...], "crawl_timestamp": "ISO8601"}
+
+      If the site requires authentication, check config/site-config.yaml for auth settings.
+      If no auth is configured and login is required, skip protected pages and note them in crawl-summary.json.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  run-axe-audits:
+    mode: command
+    command:
+      program: bash
+      args: ["-c", "bash scripts/run-audits.sh"]
+      cwd_mode: project_root
+      timeout_secs: 600
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  categorize-violations:
+    mode: agent
+    agent: auditor
+    directive: |
+      Read all raw axe-core audit files from data/audits/raw/ (skip audit-manifest.json itself).
+      Also read config/wcag-criteria.yaml for the WCAG 2.1 criterion reference.
+
+      For each page's audit file:
+      1. Parse the axe-core JSON output (violations array)
+      2. For each violation:
+         - Map the axe rule ID to the specific WCAG 2.1 success criterion (use config/wcag-criteria.yaml)
+         - Confirm or adjust the POUR category: Perceivable/Operable/Understandable/Robust
+         - Record: rule_id, description, impact (critical/serious/moderate/minor),
+           wcag_criterion, pour_category, affected_elements (count), affected_nodes (sample)
+      3. Write data/findings/{page-slug}.json with the structured violations for that page
+
+      After processing all pages, generate data/findings/summary.json with:
+      - total_pages_audited: N
+      - pages_failing: N (any critical/serious violations)
+      - pages_warning: N (moderate/minor only)
+      - pages_passing: N
+      - violations_by_severity: {critical: N, serious: N, moderate: N, minor: N}
+      - top_violations: [{rule_id, description, page_count, total_elements, wcag_criterion}] (top 10)
+      - worst_pages: [{url, title, critical_count, total_violations}] (top 5)
+      - best_pages: [{url, title, violation_count}] (5 with fewest violations)
+      - compliance_percentage: (pages_passing / total_pages_audited * 100)
+      - audit_timestamp: ISO8601
+
+      Use sequential-thinking MCP when uncertain about WCAG criterion mapping.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  review-findings:
+    mode: agent
+    agent: auditor
+    directive: |
+      Perform a quality review of the categorized findings in data/findings/summary.json
+      and a sample of data/findings/*.json (check at least 5 pages or all if fewer).
+
+      Check for these red flags:
+      1. >90% of pages flagged with the same critical violation → likely a systemic issue,
+         verify the axe rule is actually firing correctly and not a false positive pattern
+      2. Any violations mapped to non-existent WCAG criteria → indicates mapping error
+      3. Severity distribution anomaly: if >80% are critical, verify this reflects reality
+      4. Missing page findings: all URLs in data/crawl/page-list.json should have a findings file
+      5. Zero violations on too many pages: if >50% of pages show zero violations, check
+         that axe-core ran correctly (check audit-manifest.json for errors)
+
+      Make your decision based on the overall data quality:
+
+      - verdict: approve — findings are complete, well-categorized, and ready for remediation
+      - verdict: rework — categorization needs correction (explain exactly what to fix in reason)
+
+      In your reasoning, summarize:
+      - Total pages reviewed, violation counts, compliance percentage
+      - Any anomalies found and whether they are real issues vs data quality problems
+      - Confidence level in the categorization
+    decision_contract:
+      required_fields: [verdict, reasoning]
+      valid_verdicts: [approve, rework]
+    capabilities:
+      mutates_state: false
+      writes_files: false
+
+  generate-remediation:
+    mode: agent
+    agent: remediator
+    directive: |
+      Read data/findings/summary.json to get the list of unique violation types
+      (top_violations array and full list from per-page files).
+
+      For each unique violation type across all pages:
+      1. Read the violation details from data/findings/ files to understand real examples
+      2. Look up the WCAG criterion in config/wcag-criteria.yaml
+      3. Generate a complete remediation guide and write to data/remediation/{rule-id}.json:
+
+         {
+           "rule_id": "...",
+           "violation_title": "Human-readable title",
+           "wcag_criterion": "1.1.1",
+           "wcag_title": "Non-text Content",
+           "pour_category": "Perceivable",
+           "impact": "critical|serious|moderate|minor",
+           "affected_pages": N,
+           "affected_elements": N,
+           "priority_score": (severity_weight × affected_pages × affected_elements),
+           "explanation": "Plain-language explanation of the problem and who it affects",
+           "before_example": "<!-- BAD HTML example -->",
+           "after_example": "<!-- FIXED HTML example -->",
+           "effort": "Quick Fix|Medium|Large",
+           "effort_hours": "< 1 hour|1-4 hours|1+ days",
+           "additional_resources": ["WCAG link", "MDN link"]
+         }
+
+      Then generate data/remediation/backlog.json:
+      {
+        "generated_at": "ISO8601",
+        "total_violations": N,
+        "by_pour_category": {
+          "Perceivable": [sorted list of violation objects],
+          "Operable": [...],
+          "Understandable": [...],
+          "Robust": [...]
+        },
+        "prioritized_list": [all violations sorted by priority_score descending]
+      }
+
+      Focus on writing code examples that are clear, realistic, and directly applicable.
+      Each "before" example should look like real problematic code, not obviously broken code.
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  generate-reports:
+    mode: agent
+    agent: reporter
+    directive: |
+      Read data/findings/, data/remediation/, and data/crawl/page-list.json.
+      Check data/history/ for any previous audit snapshots (for trend data).
+
+      Generate all four report types:
+
+      1. output/reports/{page-slug}.md for each audited page (use URL slug as filename):
+         Format: # [Page Title] Accessibility Audit
+         Status badge: ✅ PASS | ⚠️ CONDITIONAL PASS | ❌ FAIL
+         Table of violations: | Impact | WCAG | Rule | Elements | Description |
+         Screenshot: ![Homepage](../../data/screenshots/homepage.png) if available
+         Link to relevant remediation: See data/remediation/{rule-id}.json
+
+      2. output/dashboard.md — the main compliance overview:
+         - Compliance score prominently at the top
+         - ASCII bar chart for severity breakdown
+         - Top 10 violations table
+         - Worst/best pages tables
+         - WCAG criterion matrix
+         - If history exists: "vs last audit" delta
+
+      3. output/backlog.md — actionable remediation list:
+         Quick Wins section (Quick Fix effort items)
+         Then grouped by POUR category with priority badges
+
+      4. output/executive-summary.md — one-pager:
+         Risk level: 🟢 Low | 🟡 Medium | 🔴 High | 🚨 Critical
+         Legal exposure section (ADA/Section 508/EAA compliance status)
+         Three bullet recommendations
+
+      Save data/history/{date}-audit.json snapshot:
+      {
+        "date": "YYYY-MM-DD",
+        "compliance_percentage": N,
+        "violations_by_severity": {...},
+        "total_pages": N,
+        "top_violations": [...]
+      }
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  # ── audit-page workflow phases ───────────────────────────────────────────────
+
+  audit-single-page:
+    mode: command
+    command:
+      program: bash
+      args: ["-c", "mkdir -p data/audits/raw && npx --yes @axe-core/cli \"{{dispatch_input}}\" --tags wcag2a,wcag2aa,best-practice --reporter json --stdout > data/audits/raw/single-page.json 2>/dev/null; echo '{\"status\":\"complete\"}' >> data/audits/raw/single-page.json; true"]
+      cwd_mode: project_root
+      timeout_secs: 120
+    capabilities:
+      mutates_state: true
+      writes_files: true
+
+  analyze-single:
+    mode: agent
+    agent: auditor
+    directive: |
+      Read data/audits/raw/single-page.json (axe-core output for a single page).
+      The page URL was passed as dispatch_input.
+
+      Analyze the results and produce output/reports/single-page.md with:
+      1. Page URL and audit timestamp
+      2. Overall compliance status: PASS / CONDITIONAL PASS / FAIL
+      3. Total violation counts by severity
+      4. Violations table with WCAG criterion, impact, element selector, description
+      5. Top 3 most impactful fixes (with brief before/after code snippets)
+      6. Quick recommendation: what to fix first and why
+
+      Keep the report concise but complete — this is meant for a developer who wants
+      a quick answer about one page's accessibility status.
+    capabilities:
+      mutates_state: true
+      writes_files: true

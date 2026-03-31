@@ -1,0 +1,26 @@
+# Environment
+.env
+
+# Audit data (generated)
+data/crawl/page-list.json
+data/crawl/crawl-summary.json
+data/audits/raw/*.json
+!data/audits/raw/.gitkeep
+data/findings/*.json
+!data/findings/.gitkeep
+data/remediation/*.json
+!data/remediation/.gitkeep
+data/history/*.json
+!data/history/.gitkeep
+data/screenshots/*.png
+!data/screenshots/.gitkeep
+
+# Generated reports
+output/dashboard.md
+output/executive-summary.md
+output/backlog.md
+output/reports/*.md
+!output/reports/.gitkeep
+
+# Node
+node_modules/

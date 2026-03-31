@@ -1,0 +1,27 @@
+default_workflow_ref: audit-site
+
+workflows:
+  - id: audit-site
+    name: "Full Site Accessibility Audit"
+    description: "Complete WCAG 2.1 AA accessibility audit — crawl all pages, run axe-core, categorize violations, generate remediation guides and compliance dashboard"
+    phases:
+      - discover-pages
+      - run-axe-audits
+      - categorize-violations
+      - review-findings:
+          on_verdict:
+            rework:
+              target: categorize-violations
+          max_rework_attempts: 2
+      - generate-remediation
+      - generate-reports
+    post_success:
+      notify:
+        message: "Accessibility audit complete. View output/dashboard.md for compliance overview."
+
+  - id: audit-page
+    name: "Single Page Accessibility Check"
+    description: "Quick on-demand WCAG audit for a single URL — run axe-core and generate a concise report"
+    phases:
+      - audit-single-page
+      - analyze-single

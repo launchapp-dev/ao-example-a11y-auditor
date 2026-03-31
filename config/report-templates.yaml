@@ -1,0 +1,76 @@
+# Report Templates and Formatting Configuration
+
+compliance_badges:
+  pass: "✅ PASS"
+  conditional_pass: "⚠️ CONDITIONAL PASS"
+  fail: "❌ FAIL"
+
+# Risk level thresholds (based on % of pages with critical violations)
+risk_levels:
+  low:
+    label: "🟢 Low Risk"
+    description: "No critical violations, few serious issues"
+    max_critical_pages_pct: 0
+    max_serious_pages_pct: 10
+  medium:
+    label: "🟡 Medium Risk"
+    description: "Some serious violations requiring attention"
+    max_critical_pages_pct: 5
+    max_serious_pages_pct: 30
+  high:
+    label: "🔴 High Risk"
+    description: "Critical violations present, significant compliance gaps"
+    max_critical_pages_pct: 20
+    max_serious_pages_pct: 50
+  critical:
+    label: "🚨 Critical Risk"
+    description: "Widespread critical violations — immediate action required"
+
+# Page compliance thresholds
+page_status:
+  pass:
+    label: "✅ PASS"
+    description: "No critical or serious violations"
+    conditions: "critical_count == 0 AND serious_count == 0"
+  conditional_pass:
+    label: "⚠️ CONDITIONAL PASS"
+    description: "Minor violations only — low impact"
+    conditions: "critical_count == 0 AND serious_count == 0 AND (moderate_count > 0 OR minor_count > 0)"
+  fail:
+    label: "❌ FAIL"
+    description: "Critical or serious violations present"
+    conditions: "critical_count > 0 OR serious_count > 0"
+
+# Legal compliance mapping
+legal_frameworks:
+  ada_title_iii:
+    name: "ADA Title III (US)"
+    standard: "WCAG 2.1 AA"
+    scope: "Commercial websites and apps"
+    passing_threshold: 95
+  section_508:
+    name: "Section 508 (US Federal)"
+    standard: "WCAG 2.1 AA"
+    scope: "Federal agency websites and vendors"
+    passing_threshold: 100
+  eaa:
+    name: "European Accessibility Act (EU)"
+    standard: "EN 301 549 (based on WCAG 2.1 AA)"
+    scope: "Products and services in EU market"
+    effective_date: "2025-06-28"
+    passing_threshold: 95
+
+# Effort estimate bands for remediation
+effort_bands:
+  quick_fix:
+    label: "Quick Fix"
+    hours: "< 1 hour"
+    description: "Single-attribute additions (alt text, aria-label, lang attribute)"
+  medium:
+    label: "Medium"
+    hours: "1–4 hours"
+    description: "Component-level changes (form labels, focus management, heading structure)"
+  large:
+    label: "Large"
+    hours: "1+ days"
+    description: "Structural changes (color system, keyboard navigation overhaul, media alternatives)"

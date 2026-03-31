@@ -1,0 +1,50 @@
+# Accessibility Audit — Site Configuration
+# Edit this file to configure your target site before running an audit.
+
+target:
+  base_url: "https://example.com"     # The site to audit (required)
+  name: "Example Site"                # Human-readable site name for reports
+
+crawl:
+  max_pages: 50                        # Maximum pages to audit per run
+  max_depth: 3                         # Maximum link depth from base URL
+  timeout_per_page: 15                 # Seconds to wait for page load
+  follow_sitemaps: true                # Parse /sitemap.xml if available
+
+  # URL patterns to exclude from crawling (regex)
+  exclude_patterns:
+    - ".*\\.pdf$"
+    - ".*\\.zip$"
+    - ".*\\.docx?$"
+    - ".*/admin/.*"
+    - ".*/login.*"
+    - ".*/logout.*"
+    - ".*/api/.*"
+    - ".*\\?.*"                        # Skip URLs with query strings (reduce duplicates)
+
+  # If true, strip common tracking query params and deduplicate
+  normalize_urls: true
+
+# Authentication (optional — leave empty if site is public)
+auth:
+  enabled: false
+  type: "basic"                        # basic | cookie | bearer
+  username: ""
+  password: ""
+  cookie_name: ""
+  cookie_value: ""
+
+# axe-core audit settings
+audit:
+  wcag_tags:
+    - wcag2a
+    - wcag2aa
+    - best-practice
+  locale: "en"                         # Language for axe error messages
+  run_only_critical: false             # If true, only report critical/serious violations
+
+# Report settings
+reports:
+  include_screenshots: true
+  compliance_threshold: 95            # % of pages that must pass to be "compliant"
+  compare_with_history: true          # Include trend data if previous audits exist

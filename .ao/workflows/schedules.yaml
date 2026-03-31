@@ -1,0 +1,12 @@
+schedules:
+  - id: weekly-full-audit
+    cron: "0 6 * * 1"
+    workflow_ref: audit-site
+    enabled: true
+    description: "Full WCAG audit every Monday at 6am — generates compliance dashboard and trend report"
+
+  - id: daily-critical-check
+    cron: "0 8 * * *"
+    workflow_ref: audit-site
+    enabled: false
+    description: "Daily audit run — enable for high-traffic sites needing continuous monitoring"
